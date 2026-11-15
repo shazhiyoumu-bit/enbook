@@ -208,6 +208,52 @@
   .wflag.fresh{background:#e9efe4;color:#5f7254}
   .wflag.wrong{background:#f7e2dc;color:#a5563f}
   .wflag.hard{background:#f3e8d4;color:#9a7635}
+  .wflag.rare{background:#e8e9f4;color:#5f6588}
+
+  .spk{
+    appearance:none;border:0;background:transparent;color:#c3b4a5;font-size:13px;
+    padding:2px 3px;cursor:pointer;line-height:1;border-radius:5px;
+  }
+  .spk:active{background:#f2eade}
+  .spk.on{color:var(--accent)}
+  .spk.inline{font-size:12px;vertical-align:middle;margin-left:4px}
+
+  .rare-box{
+    margin-top:8px;padding:8px 10px;border-radius:9px;background:#f4f4fa;
+    border-left:2px solid #b9bcd6;
+  }
+  .rare-head{font-size:10px;letter-spacing:.08em;color:#8a8fb0;font-weight:600;margin-bottom:3px}
+  .rare-mean{font-size:13.5px;color:#4a4f70;font-weight:500;line-height:1.6}
+  .rare-ex{margin-top:4px;font-size:12.5px;color:#5b6082}
+  .rare-ex .en{font-family:Georgia,serif}
+
+  .fold{margin-top:7px;border-top:1px dashed var(--line);padding-top:6px}
+  .fold summary{
+    list-style:none;cursor:pointer;font-size:11.5px;color:#a8998b;
+    display:flex;align-items:center;gap:4px;user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  .fold summary::-webkit-details-marker{display:none}
+  .fold summary::before{content:"▸";font-size:9px;transition:.15s;display:inline-block}
+  .fold[open] summary::before{transform:rotate(90deg)}
+  .fold[open] summary{color:var(--ink2);margin-bottom:6px}
+  .fold-body{animation:fade .18s ease}
+  .ex-hook{font-size:11.5px;color:var(--gold);line-height:1.6}
+
+  .rate-box{
+    display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:9px 12px;
+    background:var(--card);border:1px solid var(--line);border-radius:11px;
+  }
+  .rate-box label{font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .rate-box input[type=range]{
+    flex:1;padding:0;border:0;background:transparent;box-shadow:none;
+    -webkit-appearance:none;height:18px;
+  }
+  .rate-box input[type=range]::-webkit-slider-runnable-track{height:3px;background:#e5d9cb;border-radius:2px}
+  .rate-box input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+    background:var(--accent);margin-top:-6px;box-shadow:0 1px 3px rgba(140,80,60,.3);
+  }
+  .rate-val{font-size:11.5px;color:var(--ink2);font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
   .wremark{font-size:12.5px;color:var(--ink2);margin-top:7px;padding:7px 10px;background:#faf5ee;border-left:2px solid #e2d3c2;border-radius:0 7px 7px 0;line-height:1.7;white-space:pre-wrap}
   .searchhit{background:#ffe9a8;border-radius:2px}
 
@@ -271,6 +317,7 @@
         <button class="primary" id="addWord">＋</button>
       </div>
       <div class="filters" id="filterBar"></div>
+      <div class="rate-box" id="rateBar"></div>
       <div class="list" id="wordList"></div>
       <div class="empty" id="wordEmpty" hidden></div>
     </section>
@@ -330,6 +377,8 @@
         <label class="field"><span class="lbl">词性</span><input name="pos" placeholder="v." autocomplete="off"></label>
       </div>
       <label class="field"><span class="lbl">释义</span><input name="meaning" required placeholder="放弃；抛弃" autocomplete="off"></label>
+      <label class="field"><span class="lbl">熟词生义（常见意思我都懂，但这个意思总忘）</span><input name="rareMean" placeholder="可留空。例：address 除了“地址”，还有 v. 处理、应对" autocomplete="off"></label>
+      <label class="field"><span class="lbl">生义例句</span><input name="rareExample" placeholder="可留空。例：We must address the problem." autocomplete="off"></label>
       <label class="field"><span class="lbl">例句</span><textarea name="example" rows="2" placeholder="可以空着，让助教造一个"></textarea></label>
       <label class="field"><span class="lbl">翻译</span><input name="translation" placeholder="不要放弃希望。" autocomplete="off"></label>
       <label class="field"><span class="lbl">记忆点（为什么好笑／好记）</span><input name="hook" placeholder="可留空" autocomplete="off"></label>
@@ -349,6 +398,11 @@
 
       <div class="field"><span class="lbl">标记（点一下开关）</span>
         <div class="flag-pick" id="flagPick"></div>
+      </div>
+
+      <div class="gen-row" style="margin-top:-4px">
+        <button type="button" class="ghost tiny" id="genRare">✦ 让它给生义造句</button>
+        <span class="gen-status" id="genRareStatus"></span>
       </div>
 
       <label class="field"><span class="lbl">备注（只写给自己看的）</span>
@@ -668,8 +722,9 @@ function renderWords(){
     var ex = "";
     if(w.example){
       ex = '<div class="ex"><span class="en">' + esc(w.example) + '</span>' +
+           '<button class="spk inline" data-act="speak" data-text="' + esc(w.example) + '" aria-label="读例句">🔈</button>' +
            (w.translation ? '<span class="tr">' + esc(w.translation) + '</span>' : '') +
-           (w.hook ? '<span class="hook">✦ ' + esc(w.hook) + '</span>' : '') + '</div>';
+           '</div>';
     }
     var flagHtml = (w.flags && w.flags.length)
       ? '<div class="wflags">' + w.flags.map(function(k){
@@ -684,9 +739,23 @@ function renderWords(){
         }).join("") + '</div>'
       : "";
 
-    var remarkHtml = w.remark
-      ? '<div class="wremark">' + esc(w.remark) + '</div>'
+    var detailBits = "";
+    if(w.hook) detailBits += '<div class="ex-hook">✦ ' + esc(w.hook) + '</div>';
+    if(w.remark) detailBits += '<div class="wremark">' + esc(w.remark) + '</div>';
+
+    var foldHtml = detailBits
+      ? '<details class="fold"><summary><span>展开解析</span></summary><div class="fold-body">' + detailBits + '</div></details>'
       : "";
+
+    var rareHtml = "";
+    if(w.rareMean){
+      rareHtml = '<div class="rare-box">' +
+        '<div class="rare-head">熟词生义</div>' +
+        '<div class="rare-mean">' + esc(w.rareMean) + '</div>' +
+        (w.rareExample ? '<div class="rare-ex"><span class="en">' + esc(w.rareExample) + '</span>' +
+          '<button data-act="speak" data-text="' + esc(w.rareExample) + '" aria-label="朗读生义例句">🔈</button></div>' : '') +
+        '</div>';
+    }
 
     return '<article class="card" data-id="' + w.id + '">' +
       '<div class="card-top"><div style="flex:1;min-width:0">' +
@@ -694,12 +763,14 @@ function renderWords(){
           '<span class="w">' + esc(w.word) + '</span>' +
           (w.phonetic ? '<span class="phon">' + esc(w.phonetic) + '</span>' : '') +
           (w.pos ? '<span class="pos">' + esc(w.pos) + '</span>' : '') +
+          '<button class="spk" data-act="speak" data-text="' + esc(w.word) + '" aria-label="读单词">🔈</button>' +
           '<button class="star ' + (w.star?"on":"") + '" data-act="star" aria-label="标重点">★</button>' +
         '</div>' +
         '<div class="meaning">' + esc(w.meaning) + '</div>' +
         flagHtml +
+        rareHtml +
         confuseHtml +
-        remarkHtml +
+        foldHtml +
       '</div>' +
       '<div class="acts">' +
         '<button data-act="gen" aria-label="造句" title="造个句子">✦</button>' +
@@ -728,7 +799,16 @@ qw.addEventListener("input", renderWords);
 wordList.addEventListener("click", function(e){
   var btn = e.target.closest("[data-act]");
   if(!btn) return;
+
+  // 朗读按钮不依赖卡片，先处理掉
+  if(btn.getAttribute("data-act") === "speak"){
+    e.stopPropagation();
+    speak(btn.getAttribute("data-text") || "", btn);
+    return;
+  }
+
   var card = e.target.closest(".card");
+  if(!card) return;
   var id = card.getAttribute("data-id");
   var idx = state.words.findIndex(function(w){ return w.id === id; });
   if(idx < 0) return;
@@ -831,7 +911,8 @@ noteList.addEventListener("click", function(e){
 var FLAGS = [
   { key:"fresh", label:"生词" },
   { key:"wrong", label:"做错过" },
-  { key:"hard", label:"总是忘" }
+  { key:"hard", label:"总是忘" },
+  { key:"rare", label:"生义" }
 ];
 
 var pendingFlags = [];
@@ -935,6 +1016,8 @@ function openWordModal(w){
     wordForm.hook.value = w.hook || "";
     wordForm.confuse.value = (w.confuse || []).join(", ");
     wordForm.remark.value = w.remark || "";
+    wordForm.rareMean.value = w.rareMean || "";
+    wordForm.rareExample.value = w.rareExample || "";
   }
   pendingFlags = (w && Array.isArray(w.flags)) ? w.flags.slice() : [];
   renderFlagPick();
@@ -976,8 +1059,12 @@ wordForm.addEventListener("submit", function(e){
     hook: wordForm.hook.value.trim(),
     confuse: parseConfuse(wordForm.confuse.value),
     flags: pendingFlags.slice(),
-    remark: wordForm.remark.value.trim()
+    remark: wordForm.remark.value.trim(),
+    rareMean: wordForm.rareMean.value.trim(),
+    rareExample: wordForm.rareExample.value.trim()
   };
+  // 写了生义就自动带上“生义”标记，省得手动再点
+  if(data.rareMean && data.flags.indexOf("rare") === -1) data.flags.push("rare");
   if(!data.word || !data.meaning) return;
 
   if(editingWordId){
@@ -1481,6 +1568,123 @@ function wordLLM(mode){
 genFull.addEventListener("click", function(){ wordLLM("full"); });
 genEx.addEventListener("click", function(){ wordLLM("ex"); });
 
+/* ---------------- 朗读 TTS（Web Speech API） ---------------- */
+var TTSKEY = "enbook-tts-v1";
+var ttsRate = 1.0;
+try {
+  var tr = localStorage.getItem(TTSKEY);
+  if(tr && !isNaN(parseFloat(tr))) ttsRate = Math.min(2, Math.max(0.5, parseFloat(tr)));
+} catch(e){}
+
+var ttsVoice = null;
+
+function pickVoice(){
+  if(!window.speechSynthesis) return;
+  var vs = window.speechSynthesis.getVoices() || [];
+  if(!vs.length) return;
+  var pref = ["en-GB", "en-US", "en-AU", "en"];
+  for(var i = 0; i < pref.length; i++){
+    for(var j = 0; j < vs.length; j++){
+      if((vs[j].lang || "").replace("_", "-").toLowerCase().indexOf(pref[i].toLowerCase()) === 0){
+        ttsVoice = vs[j]; return;
+      }
+    }
+  }
+  ttsVoice = vs[0];
+}
+
+function speak(text, btn){
+  if(!text) return;
+  if(!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined"){
+    toast("这个浏览器不支持朗读，换个浏览器试试。");
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    if(!ttsVoice) pickVoice();
+    var u = new SpeechSynthesisUtterance(String(text));
+    u.lang = (ttsVoice && ttsVoice.lang) || "en-US";
+    if(ttsVoice) u.voice = ttsVoice;
+    u.rate = ttsRate;
+    u.pitch = 1;
+    u.onstart = function(){ if(btn) btn.classList.add("on"); };
+    u.onend = function(){ if(btn) btn.classList.remove("on"); };
+    u.onerror = function(){ if(btn) btn.classList.remove("on"); };
+    window.speechSynthesis.speak(u);
+  } catch(e){
+    toast("朗读没起来，可能是这个浏览器不支持。");
+  }
+}
+
+if(window.speechSynthesis){
+  try {
+    window.speechSynthesis.onvoiceschanged = pickVoice;
+    pickVoice();
+  } catch(e){}
+}
+
+function renderRateBox(){
+  var box = document.getElementById("rateBar");
+  if(!box) return;
+  box.innerHTML = '<label>语速</label>' +
+    '<input type="range" min="0.5" max="2" step="0.1" value="' + ttsRate + '" id="rateRange">' +
+    '<span class="rate-val" id="rateVal">' + ttsRate.toFixed(1) + '×</span>';
+
+  var range = document.getElementById("rateRange");
+  var val = document.getElementById("rateVal");
+  range.addEventListener("input", function(){
+    ttsRate = parseFloat(range.value) || 1;
+    val.textContent = ttsRate.toFixed(1) + "×";
+  });
+  range.addEventListener("change", function(){
+    try { localStorage.setItem(TTSKEY, String(ttsRate)); } catch(e){}
+  });
+}
+
+/* 列表里的喇叭在外层处理器里统一分发（见 wordList 的 click） */
+
+/* ---------------- 让它给生义造句 ---------------- */
+var genRare = document.getElementById("genRare");
+var genRareStatus = document.getElementById("genRareStatus");
+
+genRare.addEventListener("click", function(){
+  var word = wordForm.word.value.trim();
+  var mean = wordForm.rareMean.value.trim();
+  if(!word){ genRareStatus.textContent = "先把单词填上"; genRareStatus.className = "gen-status bad"; return; }
+  if(!mean){ genRareStatus.textContent = "先在生义栏写下那个想记的意思"; genRareStatus.className = "gen-status bad"; return; }
+  if(!cfg.key || !cfg.base || !cfg.model){ openSettings(); return; }
+
+  genRare.disabled = true;
+  genRareStatus.textContent = "正在想…";
+  genRareStatus.className = "gen-status";
+
+  var sys = cfg.persona + "\n\n" +
+    "这一回只做一件事：为一个词的『熟词生义』造一个例句。" +
+    "只输出一个 JSON 对象，不要解释、不要代码块标记。格式：" +
+    '{"example":"英文例句","translation":"中文翻译"}' +
+    "\n例句必须让读者从上下文里就能猜出生义，句子短，场景具体。";
+
+  var usr = "单词：" + word + "\n生义：" + mean +
+    (wordForm.meaning.value.trim() ? "\n常见意思：" + wordForm.meaning.value.trim() : "") +
+    "\n\n造一句，把那个生义用进去。";
+
+  callLLM([{ role:"system", content:sys }, { role:"user", content:usr }], { temperature:1.0, maxTokens:300 })
+    .then(function(txt){
+      var j = extractJSON(txt);
+      if(!j || !j.example) throw new Error("BADJSON");
+      wordForm.rareExample.value = String(j.example).trim();
+      genRareStatus.textContent = "好了，不满意再点一次";
+      genRareStatus.className = "gen-status";
+    })
+    .catch(function(e){
+      var m = friendlyError(e);
+      if(e && e.message === "BADJSON") m = "它没按格式回，再点一次。";
+      genRareStatus.textContent = m.split("\n")[0];
+      genRareStatus.className = "gen-status bad";
+    })
+    .then(function(){ genRare.disabled = false; });
+});
+
 /* ================= chat ================= */
 var chatEl = document.getElementById("chat");
 var chatIn = document.getElementById("chatIn");
@@ -1722,6 +1926,7 @@ document.getElementById("testApi").addEventListener("click", function(){
 /* ================= boot ================= */
 renderChat();
 renderChips();
+renderRateBox();
 renderWords();
 renderNotes();
 updateCount();
