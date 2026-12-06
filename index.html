@@ -25,7 +25,21 @@
   }
   .app{max-width:720px;margin:0 auto;padding:20px 15px calc(30px + env(safe-area-inset-bottom))}
 
-  header.brand{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:16px}
+  .stickyTop{
+    position:sticky; top:0; z-index:30;
+    background:rgba(251,247,241,.94);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    margin:0 -15px 0; padding:0 15px;
+    border-bottom:1px solid rgba(233,223,211,.7);
+  }
+  .hdacts{display:flex; align-items:center; gap:6px; flex-shrink:0}
+  .hbtn{
+    appearance:none; border:1px solid var(--line); background:var(--card); color:var(--ink2);
+    font:inherit; font-size:12px; padding:7px 11px; border-radius:9px; cursor:pointer;
+  }
+  .hbtn:active{background:#f3ece2}
+
+  header.brand{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0;padding:16px 0 10px}
   h1{font-family:Georgia,"Songti SC","Noto Serif SC",serif;font-size:25px;font-weight:600;letter-spacing:.02em;margin:0 0 3px}
   .sub{margin:0;font-size:12px;color:var(--muted);letter-spacing:.02em}
   .gear{
@@ -159,7 +173,15 @@
   .kv{display:flex;gap:8px}
   .kv .field{flex:1}
 
-  footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px;padding-top:13px;border-top:1px solid var(--line)}
+  footer{
+    position:sticky; bottom:0; z-index:25;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:18px -15px 0; padding:9px 15px calc(9px + env(safe-area-inset-bottom));
+    background:rgba(251,247,241,.94);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    border-top:1px solid rgba(233,223,211,.8);
+  }
+  .footnote{font-size:11px;color:var(--muted)}
   footer .count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .foot-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
   .warn{font-size:11.5px;color:#b8503f;background:var(--accent-soft);border-radius:9px;padding:8px 11px;margin-top:11px;line-height:1.65}
@@ -258,10 +280,8 @@
   .searchhit{background:#ffe9a8;border-radius:2px}
 
   .filters{
-    display:flex;gap:6px;overflow-x:auto;padding:0 0 11px;scrollbar-width:none;
-    -webkit-overflow-scrolling:touch;
+    display:flex;gap:6px;flex-wrap:wrap;padding:0 0 11px;
   }
-  .filters::-webkit-scrollbar{display:none}
   .filters:empty{display:none}
   .fbtn{
     flex-shrink:0;font:inherit;font-size:12.5px;color:var(--ink2);background:var(--card);
@@ -278,9 +298,28 @@
   .fbtn .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
   .fbtn.on .dot{background:#fff;opacity:.8}
 
+  .sortbar{display:flex;align-items:center;gap:7px;margin-bottom:12px}
+  .sortlabel{font-size:11.5px;color:var(--muted);flex-shrink:0}
+  #sortSel{
+    flex:1;font:inherit;font-size:12.5px;color:var(--ink2);background:var(--card);
+    border:1px solid var(--line);border-radius:9px;padding:7px 10px;outline:none;
+    -webkit-appearance:none;appearance:none;
+    background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2393887d'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 11px center;padding-right:28px;
+  }
+  .shuffle{
+    width:34px;height:33px;flex-shrink:0;border-radius:9px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:15px;line-height:1;
+  }
+  .shuffle:active{background:#f3ece2;transform:rotate(45deg)}
+
   .gen-row{display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap}
   .gen-status{font-size:11.5px;color:var(--muted);line-height:1.5}
   .gen-status.bad{color:var(--accent)}
+
+  .setblock{margin-bottom:20px;padding-bottom:16px;border-bottom:1px dashed var(--line)}
+  .setblock:last-of-type{border-bottom:0;padding-bottom:0;margin-bottom:0}
+  .settitle{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.06em;margin-bottom:10px}
 
   .toast{
     position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translate(-50%,14px);
@@ -294,20 +333,26 @@
 </head>
 <body>
 <div class="app">
-  <header class="brand">
-    <div>
-      <h1>我的英语本</h1>
-      <p class="sub" id="subline">纸上的那些，搬到这里</p>
-    </div>
-    <button class="gear" id="openSettings" aria-label="设置">⚙</button>
-  </header>
+  <div class="stickyTop">
+    <header class="brand">
+      <div>
+        <h1>我的英语本</h1>
+        <p class="sub" id="subline">纸上的那些，搬到这里</p>
+      </div>
+      <div class="hdacts">
+        <button class="hbtn" id="openImport">导入</button>
+        <button class="hbtn" id="openData">备份</button>
+        <button class="gear" id="openSettings" aria-label="设置">⚙</button>
+      </div>
+    </header>
 
-  <nav class="tabs" id="tabs">
-    <button data-tab="words" class="on">单词</button>
-    <button data-tab="notes">笔记</button>
-    <button data-tab="chat">助手</button>
-    <button data-tab="review">过一遍</button>
-  </nav>
+    <nav class="tabs" id="tabs">
+      <button data-tab="words" class="on">单词</button>
+      <button data-tab="notes">笔记</button>
+      <button data-tab="chat">助手</button>
+      <button data-tab="review">过一遍</button>
+    </nav>
+  </div>
 
   <main>
     <!-- ============ WORDS ============ -->
@@ -317,7 +362,17 @@
         <button class="primary" id="addWord">＋</button>
       </div>
       <div class="filters" id="filterBar"></div>
-      <div class="rate-box" id="rateBar"></div>
+      <div class="sortbar">
+        <span class="sortlabel">排序</span>
+        <select id="sortSel">
+          <option value="new">最新在前</option>
+          <option value="old">最早在前</option>
+          <option value="az">字母 A→Z</option>
+          <option value="za">字母 Z→A</option>
+          <option value="rand">随机</option>
+        </select>
+        <button class="shuffle" id="shuffleBtn" title="打乱">⤨</button>
+      </div>
       <div class="list" id="wordList"></div>
       <div class="empty" id="wordEmpty" hidden></div>
     </section>
@@ -358,10 +413,7 @@
 
   <footer>
     <span class="count" id="count"></span>
-    <div class="foot-btns">
-      <button class="ghost tiny" id="openImport">批量导入</button>
-      <button class="ghost tiny" id="openData">备份</button>
-    </div>
+    <span class="footnote" id="footSort"></span>
   </footer>
   <div id="storageWarn"></div>
 </div>
@@ -489,6 +541,15 @@
   <div class="sheet">
     <div class="sheet-head"><h2>设置</h2><button class="x" data-close="">×</button></div>
 
+    <div class="setblock">
+      <div class="settitle">朗读语速</div>
+      <div class="rate-box" id="rateBar"></div>
+      <div class="note" style="margin-top:6px">单词旁边的小喇叭会按这个速度念。</div>
+    </div>
+
+    <div class="setblock">
+      <div class="settitle">接口</div>
+
     <label class="field"><span class="lbl">服务商</span>
       <select id="cfgPreset">
         <option value="">— 选一个 —</option>
@@ -522,6 +583,7 @@
       <textarea id="cfgPersona" rows="5" spellcheck="false"></textarea>
       <div class="note">这段是它的"人设"。句子风格不满意，改这里比改代码快。</div>
     </label>
+    </div>
 
     <div class="sheet-foot" style="flex-wrap:wrap">
       <button class="ghost tiny" id="clearChat" style="flex:0 0 100%;margin-bottom:6px">清空对话记录</button>
@@ -668,6 +730,55 @@ function flagLabel(k){
 
 var activeFilter = "";
 
+var UIKEY = "enbook-ui-v1";
+var sortMode = "new";
+var randOrder = [];
+try {
+  var uiRaw = JSON.parse(localStorage.getItem(UIKEY) || "null");
+  if(uiRaw && typeof uiRaw === "object"){
+    if(uiRaw.sortMode) sortMode = uiRaw.sortMode;
+    if(Array.isArray(uiRaw.randOrder)) randOrder = uiRaw.randOrder;
+  }
+} catch(e){}
+
+function saveUI(){
+  try { localStorage.setItem(UIKEY, JSON.stringify({ sortMode: sortMode, randOrder: randOrder.slice(0, 3000) })); } catch(e){}
+}
+
+function shuffleNow(){
+  var ids = state.words.map(function(w){ return w.id; });
+  for(var i = ids.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+  }
+  randOrder = ids;
+  saveUI();
+}
+
+function applySort(arr){
+  var out = arr.slice();
+  if(sortMode === "az" || sortMode === "za"){
+    out.sort(function(a, b){
+      var x = String(a.word || "").toLowerCase(), y = String(b.word || "").toLowerCase();
+      var r = x < y ? -1 : (x > y ? 1 : 0);
+      return sortMode === "az" ? r : -r;
+    });
+  } else if(sortMode === "old"){
+    out.sort(function(a, b){ return String(a.added || "").localeCompare(String(b.added || "")); });
+  } else if(sortMode === "rand"){
+    var pos = {};
+    randOrder.forEach(function(id, i){ pos[id] = i; });
+    out.sort(function(a, b){
+      var pa = (pos[a.id] === undefined) ? 1e9 : pos[a.id];
+      var pb = (pos[b.id] === undefined) ? 1e9 : pos[b.id];
+      return pa - pb;
+    });
+  } else {
+    out.sort(function(a, b){ return String(b.added || "").localeCompare(String(a.added || "")); });
+  }
+  return out;
+}
+
 function countFor(k){
   if(!k) return state.words.length;
   if(k === "star") return state.words.filter(function(w){ return !!w.star; }).length;
@@ -712,11 +823,8 @@ function renderWords(){
     return (w.flags||[]).some(function(k){
       return flagLabel(k).toLowerCase().indexOf(q) > -1;
     });
-  }).sort(function(a,b){
-    var s = (b.star?1:0) - (a.star?1:0);
-    if(s !== 0) return s;
-    return String(b.added||"").localeCompare(String(a.added||""));
   });
+  items = applySort(items);
 
   wordList.innerHTML = items.map(function(w){
     var ex = "";
@@ -795,6 +903,24 @@ function renderWords(){
 }
 
 qw.addEventListener("input", renderWords);
+
+var sortSel = document.getElementById("sortSel");
+sortSel.value = sortMode;
+sortSel.addEventListener("change", function(){
+  sortMode = sortSel.value;
+  if(sortMode === "rand") shuffleNow();
+  saveUI();
+  renderWords();
+});
+
+document.getElementById("shuffleBtn").addEventListener("click", function(){
+  sortMode = "rand";
+  sortSel.value = "rand";
+  shuffleNow();
+  saveUI();
+  renderWords();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
 
 wordList.addEventListener("click", function(e){
   var btn = e.target.closest("[data-act]");
@@ -1373,12 +1499,18 @@ document.getElementById("flashGen").addEventListener("click", function(){
 });
 
 /* ================= misc ================= */
+function sortLabel(){
+  return { new:"最新在前", old:"最早在前", az:"A→Z", za:"Z→A", rand:"随机" }[sortMode] || "";
+}
+
 function updateCount(){
   renderFilterBar();
   document.getElementById("count").textContent =
     state.words.length + " 词 · " + state.notes.length + " 条笔记";
   document.getElementById("subline").textContent =
     state.words.length ? (state.words.length + " 个词在里了") : "纸上的那些，搬到这里";
+  var fs = document.getElementById("footSort");
+  if(fs) fs.textContent = "排序：" + sortLabel();
 }
 
 /* ================= LLM ================= */
