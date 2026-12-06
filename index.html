@@ -94,6 +94,8 @@
   .acts button:active{background:#f3ece2;color:var(--ink2)}
   .star{appearance:none;border:0;background:none;cursor:pointer;font-size:14px;color:#ded1c2;padding:0 1px;line-height:1}
   .star.on{color:var(--gold)}
+  .tick{appearance:none;border:0;background:none;cursor:pointer;font-size:13px;color:#ded1c2;padding:0 2px;line-height:1}
+  .tick.on{color:#5f8a6b;font-weight:700}
   .ex{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px;color:var(--ink2)}
   .ex .en{font-family:Georgia,serif;color:#443c35;line-height:1.65}
   .ex .tr{display:block;color:var(--muted);font-size:12px;margin-top:2px}
@@ -231,6 +233,7 @@
   .wflag.wrong{background:#f7e2dc;color:#a5563f}
   .wflag.hard{background:#f3e8d4;color:#9a7635}
   .wflag.rare{background:#e8e9f4;color:#5f6588}
+  .wflag.done{background:#e4efe6;color:#4d7a5b}
 
   .spk{
     appearance:none;border:0;background:transparent;color:#c3b4a5;font-size:13px;
@@ -872,6 +875,7 @@ function renderWords(){
           (w.phonetic ? '<span class="phon">' + esc(w.phonetic) + '</span>' : '') +
           (w.pos ? '<span class="pos">' + esc(w.pos) + '</span>' : '') +
           '<button class="spk" data-act="speak" data-text="' + esc(w.word) + '" aria-label="读单词">🔈</button>' +
+          '<button class="tick ' + (((w.flags||[]).indexOf("done")>-1)?"on":"") + '" data-act="done" aria-label="标记已掌握" title="已掌握">✓</button>' +
           '<button class="star ' + (w.star?"on":"") + '" data-act="star" aria-label="标重点">★</button>' +
         '</div>' +
         '<div class="meaning">' + esc(w.meaning) + '</div>' +
@@ -942,6 +946,17 @@ wordList.addEventListener("click", function(e){
 
   if(act === "star"){
     state.words[idx].star = !state.words[idx].star;
+    save(); renderWords();
+  } else if(act === "done"){
+    var w = state.words[idx];
+    var fl = w.flags || (w.flags = []);
+    var at = fl.indexOf("done");
+    if(at > -1){
+      fl.splice(at, 1);
+    } else {
+      fl.push("done");
+      w.flags = dropContradict(fl);
+    }
     save(); renderWords();
   } else if(act === "del"){
     var target = state.words[idx];
@@ -1038,8 +1053,15 @@ var FLAGS = [
   { key:"fresh", label:"生词" },
   { key:"wrong", label:"做错过" },
   { key:"hard", label:"总是忘" },
-  { key:"rare", label:"生义" }
+  { key:"rare", label:"生义" },
+  { key:"done", label:"已掌握" }
 ];
+
+// 勾了“已掌握”，就不该还挂着“生词/总是忘”——这俩是互斥的
+function dropContradict(flags){
+  if(flags.indexOf("done") === -1) return flags;
+  return flags.filter(function(k){ return k !== "fresh" && k !== "hard"; });
+}
 
 var pendingFlags = [];
 
@@ -1191,6 +1213,8 @@ wordForm.addEventListener("submit", function(e){
   };
   // 写了生义就自动带上“生义”标记，省得手动再点
   if(data.rareMean && data.flags.indexOf("rare") === -1) data.flags.push("rare");
+  // 勾了已掌握，就摘掉“生词/总是忘”
+  data.flags = dropContradict(data.flags);
   if(!data.word || !data.meaning) return;
 
   if(editingWordId){
