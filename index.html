@@ -235,6 +235,29 @@
   .wflag.rare{background:#e8e9f4;color:#5f6588}
   .wflag.done{background:#e4efe6;color:#4d7a5b}
 
+  .recbadge{
+    appearance:none;border:0;cursor:pointer;font:inherit;font-size:11px;font-weight:700;
+    line-height:1.6;background:#e9efe4;color:#5f7254;border-radius:6px;padding:0 6px;margin-left:1px;
+  }
+  .recbadge:active{background:#dae5d1}
+  .rec-list{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-height:56vh;overflow:auto}
+  .rec-item{border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:#fdfbf8}
+  .rec-item.on{border-color:#e0cdb6;background:#fbf5ec;box-shadow:inset 3px 0 0 #c8a06a}
+  .rec-top{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);margin-bottom:4px}
+  .rec-tag{background:#e9efe4;color:#5f7254;border-radius:5px;padding:0 6px;font-weight:600}
+  .rec-tag.now{background:#f3e8d4;color:#9a7635}
+  .rec-mean{font-size:14px;color:var(--ink);line-height:1.55}
+  .rec-ex{font-size:12.5px;color:var(--ink2);margin-top:3px;font-family:Georgia,serif;line-height:1.5}
+  .rec-tr{display:block;color:var(--muted);font-family:inherit;font-size:12px;margin-top:1px}
+  .rec-acts{display:flex;gap:6px;margin-top:8px}
+  .rec-acts button{
+    font:inherit;font-size:12px;color:var(--ink2);background:var(--card);
+    border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer;
+  }
+  .rec-acts button:active{background:#f3ece2}
+  .rec-acts button.del{color:#a5563f}
+  .rec-acts button[disabled]{opacity:.4}
+
   .spk{
     appearance:none;border:0;background:transparent;color:#c3b4a5;font-size:13px;
     padding:2px 3px;cursor:pointer;line-height:1;border-radius:5px;
@@ -434,10 +457,12 @@
       <label class="field"><span class="lbl">释义</span><input name="meaning" required placeholder="放弃；抛弃" autocomplete="off"></label>
       <label class="field"><span class="lbl">熟词生义（常见意思我都懂，但这个意思总忘）</span><input name="rareMean" placeholder="可留空。例：address 除了“地址”，还有 v. 处理、应对" autocomplete="off"></label>
       <label class="field"><span class="lbl">生义例句</span><input name="rareExample" placeholder="可留空。例：We must address the problem." autocomplete="off"></label>
+      <label class="field"><span class="lbl">中文提示（你写一句中文，它照着写成英文）</span><input name="exHint" placeholder="可留空。例：我把手机塞进袖子里，结果早读时它响了" autocomplete="off"></label>
       <label class="field"><span class="lbl">例句</span><textarea name="example" rows="2" placeholder="可以空着，让助教造一个"></textarea></label>
       <label class="field"><span class="lbl">翻译</span><input name="translation" placeholder="不要放弃希望。" autocomplete="off"></label>
       <label class="field"><span class="lbl">记忆点（为什么好笑／好记）</span><input name="hook" placeholder="可留空" autocomplete="off"></label>
       <div class="gen-row">
+        <button type="button" class="ghost tiny" id="genByCn">按我的中文造</button>
         <button type="button" class="ghost tiny" id="genFull">✦ 自动补全</button>
         <button type="button" class="ghost tiny" id="genEx">只造例句</button>
         <span class="gen-status" id="genStatus"></span>
@@ -524,6 +549,15 @@
       </div>
       <input type="file" id="fileInput" accept=".json,application/json,text/plain" hidden>
     </div>
+  </div>
+</div>
+
+<!-- 重复记录 -->
+<div class="modal" id="recModal" hidden>
+  <div class="sheet" style="max-width:480px">
+    <div class="sheet-head"><h2 id="recTitle">记录</h2><button class="x" data-close="">×</button></div>
+    <p class="hint" id="recSub">同一个词记过几次，都在这儿。点一条就换成它显示。</p>
+    <div class="rec-list" id="recList"></div>
   </div>
 </div>
 
@@ -788,6 +822,101 @@ function countFor(k){
   return state.words.filter(function(w){ return (w.flags||[]).indexOf(k) > -1; }).length;
 }
 
+/* ---- 一个词的多次记录：旧的不丢，只堆在框里 ---- */
+var curRecWordId = null;
+var RECFIELDS = ["meaning","pos","phonetic","example","translation","hook","rareMean","rareExample","remark","exHint"];
+
+function recCount(w){ return 1 + ((w.records && w.records.length) || 0); }
+
+function snapRecord(w){
+  var r = {};
+  RECFIELDS.forEach(function(k){ r[k] = w[k] || ""; });
+  r.recAt = todayStr();
+  return r;
+}
+
+function uniqArr(a){
+  return a.filter(function(x, i){ return a.indexOf(x) === i; });
+}
+
+function openRecSheet(w){
+  curRecWordId = w.id;
+  document.getElementById("recTitle").textContent = w.word + " · 记了 " + recCount(w) + " 次";
+  document.getElementById("recSub").textContent = recCount(w) > 1
+    ? "点「换成这条」就换成它显示，释义、例句、生义会一起跟过去。"
+    : "这个词目前只有一条。以后再用 ＋ 录一次，会多一条，不会盖掉旧的。";
+  renderRecSheet();
+  openModal(recModal);
+}
+
+function recItemHtml(w, i){
+  var r = (i < 0) ? w : w.records[i];
+  var now = (i < 0);
+  var tags = now ? '<span class="rec-tag now">现在显示</span>' : '<span class="rec-tag">另一条</span>';
+  if(r.rareMean) tags += '<span class="rec-tag">生义</span>';
+  var date = now ? "" : (r.recAt || "");
+  var rare = r.rareMean ? '<div class="rec-ex">生义：' + esc(r.rareMean) + '</div>' : "";
+  var ex = r.example
+    ? '<div class="rec-ex">' + esc(r.example) +
+      (r.translation ? '<span class="rec-tr">' + esc(r.translation) + '</span>' : '') + '</div>'
+    : "";
+  var acts = now
+    ? '<button disabled>正在显示</button>'
+    : '<button data-act="recuse" data-i="' + i + '">换成这条</button>' +
+      '<button class="del" data-act="recdel" data-i="' + i + '">删掉</button>';
+  return '<div class="rec-item' + (now ? " on" : "") + '">' +
+    '<div class="rec-top">' + tags + (date ? '<span>' + esc(date) + '</span>' : '') + '</div>' +
+    '<div class="rec-mean">' + esc(r.meaning || "（没填释义）") +
+      (r.pos ? ' <span class="pos">' + esc(r.pos) + '</span>' : '') + '</div>' +
+    rare + ex +
+    '<div class="rec-acts">' + acts + '</div>' +
+  '</div>';
+}
+
+function renderRecSheet(){
+  var box = document.getElementById("recList");
+  if(!box) return;
+  var w = state.words.filter(function(x){ return x.id === curRecWordId; })[0];
+  if(!w){ box.innerHTML = ""; return; }
+  var html = recItemHtml(w, -1);
+  (w.records || []).forEach(function(r, i){ html += recItemHtml(w, i); });
+  box.innerHTML = html;
+}
+
+function useRecord(i){
+  var k = state.words.findIndex(function(x){ return x.id === curRecWordId; });
+  if(k < 0) return;
+  var w = state.words[k];
+  if(!w.records || !w.records[i]) return;
+  var rec = w.records[i];
+  var old = snapRecord(w);
+  var recs = w.records.slice();
+  recs.splice(i, 1);
+  recs.push(old);
+  var merged = Object.assign({}, w);
+  RECFIELDS.forEach(function(f){ merged[f] = rec[f] || ""; });
+  merged.records = recs;
+  state.words[k] = merged;
+  save(); renderWords(); renderRecSheet();
+  document.getElementById("recTitle").textContent = merged.word + " · 记了 " + recCount(merged) + " 次";
+  toast("换成这条了。");
+}
+
+function delRecord(i){
+  var k = state.words.findIndex(function(x){ return x.id === curRecWordId; });
+  if(k < 0) return;
+  if(!state.words[k].records || !state.words[k].records[i]) return;
+  uiConfirm("删掉这条记录？删了就回不来了。", "删掉").then(function(ok){
+    if(!ok) return;
+    var k2 = state.words.findIndex(function(x){ return x.id === curRecWordId; });
+    if(k2 < 0) return;
+    state.words[k2].records.splice(i, 1);
+    save(); renderWords(); renderRecSheet();
+    document.getElementById("recTitle").textContent = state.words[k2].word + " · 记了 " + recCount(state.words[k2]) + " 次";
+    toast("删了。");
+  });
+}
+
 function renderFilterBar(){
   var bar = document.getElementById("filterBar");
   if(!bar) return;
@@ -819,8 +948,10 @@ function renderWords(){
     if(activeFilter === "star" && !w.star) return false;
     if(activeFilter && activeFilter !== "star" && (w.flags||[]).indexOf(activeFilter) === -1) return false;
     if(!q) return true;
-    var hay = [w.word, w.meaning, w.example, w.translation, w.remark,
-      (w.confuse||[]).join(" ")].join(" ").toLowerCase();
+    var hay = [w.word, w.meaning, w.example, w.translation, w.remark, w.rareMean, w.rareExample,
+      (w.confuse||[]).join(" "),
+      (w.records||[]).map(function(r){ return [r.meaning, r.example, r.translation, r.rareMean].join(" "); }).join(" ")
+    ].join(" ").toLowerCase();
     if(hay.indexOf(q) > -1) return true;
     // 标记中文也能搜：搜“生词”能摸出来
     return (w.flags||[]).some(function(k){
@@ -872,6 +1003,7 @@ function renderWords(){
       '<div class="card-top"><div style="flex:1;min-width:0">' +
         '<div class="w-line">' +
           '<span class="w">' + esc(w.word) + '</span>' +
+          (recCount(w) > 1 ? '<button class="recbadge" data-act="recs" aria-label="看每一次记录">×' + recCount(w) + '</button>' : '') +
           (w.phonetic ? '<span class="phon">' + esc(w.phonetic) + '</span>' : '') +
           (w.pos ? '<span class="pos">' + esc(w.pos) + '</span>' : '') +
           '<button class="spk" data-act="speak" data-text="' + esc(w.word) + '" aria-label="读单词">🔈</button>' +
@@ -947,6 +1079,8 @@ wordList.addEventListener("click", function(e){
   if(act === "star"){
     state.words[idx].star = !state.words[idx].star;
     save(); renderWords();
+  } else if(act === "recs"){
+    openRecSheet(state.words[idx]);
   } else if(act === "done"){
     var w = state.words[idx];
     var fl = w.flags || (w.flags = []);
@@ -989,6 +1123,17 @@ wordList.addEventListener("click", function(e){
       autoGrow();
     }, 120);
   }
+});
+
+/* ---- 记录面板里的按钮 ---- */
+document.getElementById("recList").addEventListener("click", function(e){
+  var b = e.target.closest("[data-act]");
+  if(!b) return;
+  var i = parseInt(b.getAttribute("data-i"), 10);
+  if(isNaN(i)) return;
+  var act = b.getAttribute("data-act");
+  if(act === "recuse") useRecord(i);
+  else if(act === "recdel") delRecord(i);
 });
 
 /* ================= notes ================= */
@@ -1099,7 +1244,8 @@ var dataModal = document.getElementById("dataModal");
 var importModal = document.getElementById("importModal");
 var settingsModal = document.getElementById("settingsModal");
 var confirmModal = document.getElementById("confirmModal");
-var allModals = [wordModal, noteModal, dataModal, importModal, settingsModal, confirmModal];
+var recModal = document.getElementById("recModal");
+var allModals = [wordModal, noteModal, dataModal, importModal, settingsModal, recModal, confirmModal];
 var wordForm = document.getElementById("wordForm");
 var noteForm = document.getElementById("noteForm");
 var editingWordId = null, editingNoteId = null;
@@ -1161,6 +1307,7 @@ function openWordModal(w){
     wordForm.meaning.value = w.meaning || "";
     wordForm.example.value = w.example || "";
     wordForm.translation.value = w.translation || "";
+    if(wordForm.exHint) wordForm.exHint.value = w.exHint || "";
     wordForm.hook.value = w.hook || "";
     wordForm.confuse.value = (w.confuse || []).join(", ");
     wordForm.remark.value = w.remark || "";
@@ -1175,6 +1322,8 @@ function openWordModal(w){
   var g1 = document.getElementById("genFull"), g2 = document.getElementById("genEx");
   if(g1) g1.disabled = false;
   if(g2) g2.disabled = false;
+  var g3 = document.getElementById("genByCn");
+  if(g3) g3.disabled = false;
   openModal(wordModal);
   if(!w) setTimeout(function(){ try{ wordForm.word.focus(); }catch(e){} }, 90);
 }
@@ -1209,7 +1358,8 @@ wordForm.addEventListener("submit", function(e){
     flags: pendingFlags.slice(),
     remark: wordForm.remark.value.trim(),
     rareMean: wordForm.rareMean.value.trim(),
-    rareExample: wordForm.rareExample.value.trim()
+    rareExample: wordForm.rareExample.value.trim(),
+    exHint: (wordForm.exHint ? wordForm.exHint.value.trim() : "")
   };
   // 写了生义就自动带上“生义”标记，省得手动再点
   if(data.rareMean && data.flags.indexOf("rare") === -1) data.flags.push("rare");
@@ -1223,11 +1373,26 @@ wordForm.addEventListener("submit", function(e){
   } else {
     var dup = findByWord(data.word);
     if(dup > -1){
-      uiConfirm("「" + data.word + "」已经在里面了，用新的盖掉旧的？", "盖掉").then(function(ok){
+      var oldW = state.words[dup];
+      var had = recCount(oldW);
+      var willbe = had + 1;
+      uiConfirm("「" + data.word + "」已经记过 " + had + " 次。\n这次存成第 " + willbe + " 条，旧的都留着？", "存第 " + willbe + " 条").then(function(ok){
         if(!ok) return;
-        state.words[dup] = Object.assign({}, state.words[dup], data);
+        var k = state.words.findIndex(function(x){ return x.id === oldW.id; });
+        if(k < 0) return;
+        var base = state.words[k];
+        var recs = (base.records || []).slice();
+        recs.push(snapRecord(base));
+        var merged = Object.assign({}, base, data);
+        merged.word = base.word || data.word;
+        merged.records = recs;
+        merged.flags = dropContradict(uniqArr((base.flags || []).concat(data.flags || [])));
+        merged.confuse = uniqArr((base.confuse || []).concat(data.confuse || []));
+        state.words[k] = merged;
         save(); renderWords(); closeModal(wordModal);
-        toast("盖好了。");
+        var gs2 = document.getElementById("genStatus");
+        if(gs2){ gs2.textContent = ""; gs2.className = "gen-status"; }
+        toast("存成第 " + willbe + " 条了，点卡片上的 ×" + willbe + " 能翻。");
       });
       return;
     } else {
@@ -1338,53 +1503,101 @@ document.getElementById("openImport").addEventListener("click", function(){
   openModal(importModal);
 });
 
+// 比较时只比“意思”，不管空格、标点、大小写
+function recKey(r){
+  var norm = function(s){
+    return String(s == null ? "" : s).replace(/[\s，,。．.;；、\/|·（）()\[\]【】]/g, "").toLowerCase();
+  };
+  return norm(r.meaning) + "|" + norm(r.rareMean);
+}
+
+function sameAsExisting(w, r){
+  if(recKey(w) === recKey(r)) return true;
+  return (w.records || []).some(function(x){ return recKey(x) === recKey(r); });
+}
+
+function alreadyAdded(adds, k, r){
+  return adds.some(function(a){ return a.word === k && recKey(a.rec) === recKey(r); });
+}
+
 function parseBatch(){
   var lines = importText.value.split(/\n/);
-  var out = [], skipped = 0, dups = 0, seen = {};
+  var out = [], adds = [], skipped = 0, same = 0, seen = {};
   lines.forEach(function(ln){
     var r = parseLine(ln);
     if(!r){ if(ln.trim()) skipped++; return; }
     var k = r.word.toLowerCase();
-    if(seen[k]){ dups++; return; }
-    if(findByWord(r.word) > -1){ dups++; return; }
-    seen[k] = 1;
+
+    // 已经在书里的词：内容不一样就补一条记录，一模一样就跳过
+    var st = findByWord(r.word);
+    if(st > -1){
+      if(sameAsExisting(state.words[st], r) || alreadyAdded(adds, k, r)){ same++; return; }
+      adds.push({ word: k, rec: r });
+      return;
+    }
+
+    // 同一批里重复出现的新词
+    if(seen[k]){
+      if(recKey(seen[k]) === recKey(r) || alreadyAdded(adds, k, r)){ same++; return; }
+      adds.push({ word: k, rec: r });
+      return;
+    }
+    seen[k] = r;
     out.push(r);
   });
-  return { items: out, skipped: skipped, dups: dups };
+  return { items: out, adds: adds, skipped: skipped, same: same };
 }
 
 doImportBtn.addEventListener("click", function(){
   if(!parsedBatch){
     var r = parseBatch();
-    if(!r.items.length){
-      importPreview.innerHTML = '<div class="warn">一行都没读出来。试试这种写法：<br><code>abandon /əˈbændən/ v. 放弃</code></div>';
+    if(!r.items.length && !r.adds.length){
+      importPreview.innerHTML = r.same
+        ? '<div class="hint">读到了 ' + r.same + ' 条，但都跟本子里已有的一模一样，没必要再存一遍。</div>'
+        : '<div class="warn">一行都没读出来。试试这种写法：<br><code>abandon /əˈbændən/ v. 放弃</code></div>';
       return;
     }
     parsedBatch = r;
+    var rows = [];
+    r.items.forEach(function(it){ rows.push({ w: it.word, p: it.pos || "", m: it.meaning || "—", add: false }); });
+    r.adds.forEach(function(a){ rows.push({ w: a.rec.word, p: "＋记录", m: a.rec.meaning || "—", add: true }); });
     importPreview.innerHTML =
       '<div class="preview"><table><tbody>' +
-      r.items.slice(0, 200).map(function(it){
-        return '<tr><td class="pw">' + esc(it.word) + '</td>' +
-               '<td class="pp">' + esc(it.pos || "") + '</td>' +
-               '<td class="pm">' + esc(it.meaning || "—") + '</td></tr>';
+      rows.slice(0, 200).map(function(it){
+        return '<tr><td class="pw">' + esc(it.w) + (it.add ? ' <span style="color:#5f7254;font-size:10px">补</span>' : '') + '</td>' +
+               '<td class="pp">' + esc(it.p) + '</td>' +
+               '<td class="pm">' + esc(it.m) + '</td></tr>';
       }).join("") +
       '</tbody></table></div>' +
-      '<p class="hint" style="margin-top:9px">认出来 <b>' + r.items.length + '</b> 个' +
-      (r.dups ? '，已有过的 ' + r.dups + ' 个跳过' : '') +
-      (r.skipped ? '，看不懂的 ' + r.skipped + ' 行跳过（可以自己手动加）' : '') +
+      '<p class="hint" style="margin-top:9px">新词 <b>' + r.items.length + '</b> 个' +
+      (r.adds.length ? '，<b>' + r.adds.length + '</b> 条会补进已有的词里（标「补」的，不新开卡）' : '') +
+      (r.same ? '，' + r.same + ' 个跟本子里一模一样，跳过' : '') +
+      (r.skipped ? '，看不懂的 ' + r.skipped + ' 行（可以自己手动加）' : '') +
       '。对一下就点「存进去」。</p>';
     doImportBtn.textContent = "存进去";
     return;
   }
 
-  var n = parsedBatch.items.length;
+  var n = parsedBatch.items.length, na = parsedBatch.adds.length;
   parsedBatch.items.forEach(function(it){
     it.id = uid(); it.star = false; it.added = todayStr();
     state.words.push(it);
   });
+  // 重复词：旧的存进 records，新内容提到最上面显示
+  parsedBatch.adds.forEach(function(x){
+    var k = state.words.findIndex(function(w){ return String(w.word).toLowerCase() === x.word; });
+    if(k < 0) return;
+    var base = state.words[k];
+    var recs = (base.records || []).slice();
+    recs.push(snapRecord(base));
+    if(x.rec.meaning) base.meaning = x.rec.meaning;
+    if(x.rec.pos) base.pos = x.rec.pos;
+    if(x.rec.phonetic) base.phonetic = x.rec.phonetic;
+    base.records = recs;
+  });
   save(); renderWords(); closeModal(importModal);
   parsedBatch = null;
-  toast("存好了，共 " + n + " 个词。");
+  toast("存好了：新词 " + n + " 个" + (na ? "，补了 " + na + " 条记录" : "") + "。");
 });
 
 /* ================= backup ================= */
@@ -1624,10 +1837,18 @@ function genExampleFor(w, host, onDone){
     "只输出一个 JSON 对象，不要解释、不要代码块标记、不要任何其他字。格式：" +
     '{"example":"英文例句","translation":"中文翻译","hook":"为什么这句能记住，一句话，中文，不超过25字"}';
 
+  var hint = String(w.exHint || "").trim();
+  if(hint){
+    sys += "\n\n这一回用户给了中文原话，你要用这个单词把这句话写成英文，不许另编场景。";
+  }
+
   var usr = "单词：" + w.word +
     (w.pos ? "\n词性：" + w.pos : "") +
     (w.meaning ? "\n释义：" + w.meaning : "") +
-    "\n\n造一句。要短，要好笑，要有画面，看完就想记住这个词。";
+    (hint
+      ? "\n\n中文原话（必须照着这个写）：" + hint +
+        "\n要求：单词必须真的用上、用得对；写成一句地道英文，20 词以内；不要逐字硬译，画面和口气要保住；translation 写回这句中文。"
+      : "\n\n造一句。要短，要好笑，要有画面，看完就想记住这个词。");
 
   callLLM([{role:"system", content:sys},{role:"user", content:usr}], {temperature:1.0, maxTokens:400})
     .then(function(txt){
@@ -1667,11 +1888,13 @@ function genExampleFor(w, host, onDone){
 /* ---- 弹窗里的造句 / 补全 ---- */
 var genFull = document.getElementById("genFull");
 var genEx = document.getElementById("genEx");
+var genByCn = document.getElementById("genByCn");
 var genStatus = document.getElementById("genStatus");
 
 function setGenBusy(busy, msg, bad){
   genFull.disabled = busy;
   genEx.disabled = busy;
+  if(genByCn) genByCn.disabled = busy;
   genStatus.textContent = msg || "";
   genStatus.className = "gen-status" + (bad ? " bad" : "");
 }
@@ -1685,6 +1908,13 @@ function wordLLM(mode){
   var pos = wordForm.pos.value.trim();
   var full = (mode === "full");
 
+  // 中文提示：填了就照着它写，不填就自由发挥
+  var hint = (wordForm.exHint ? wordForm.exHint.value : "").trim();
+  if(mode === "cn" && !hint){
+    setGenBusy(false, "先在“中文提示”里写一句，它才知道要写什么", true);
+    return;
+  }
+
   var sys = cfg.persona + "\n\n" +
     (full
       ? "这一回给一个英语单词做词条。只输出一个 JSON 对象，不要解释、不要代码块标记、不要其他字。格式："
@@ -1693,12 +1923,26 @@ function wordLLM(mode){
       : "这一回只给一个英语单词造例句。只输出一个 JSON 对象，不要解释、不要代码块标记、不要其他字。格式："
         + '{"example":"英文例句","translation":"中文翻译","hook":"为什么这句能记住，一句话，不超过25字"}');
 
+  if(hint){
+    sys += "\n\n这一回用户会给你一句中文原话。你要用目标单词把这句话写成英文，不许自己另编一个不相干的场景。";
+  }
+
+  var tail;
+  if(hint){
+    tail = "\n\n中文原话（必须照着这个写）：" + hint +
+      "\n要求：目标单词必须真的用上、用得对；把这句话写成一句地道英文，20 词以内；" +
+      "不要逐字硬译，原话里的画面和口气要保住；translation 字段就写回这句中文（可以顺一下，但别改味道）。" +
+      (full ? "\n按格式给全，释义字段和上面那个意思一致。" : "");
+  } else {
+    tail = full ? "\n\n按格式给全。释义字段要和上面那个意思一致。" : "\n\n造一句。要短，要好笑，要有画面。";
+  }
+
   var usr = "单词：" + word +
     (pos ? "\n词性：" + pos : "") +
     (meaning ? "\n已有释义（请沿用这个意思）：" + meaning : "") +
-    (full ? "\n\n按格式给全。释义字段要和上面那个意思一致。" : "\n\n造一句。要短，要好笑，要有画面。");
+    tail;
 
-  setGenBusy(true, full ? "正在补全…" : "正在想句子…");
+  setGenBusy(true, hint ? "在按你的中文写…" : (full ? "正在补全…" : "正在想句子…"));
 
   callLLM([{ role:"system", content:sys }, { role:"user", content:usr }], { temperature:1.0, maxTokens:500 })
     .then(function(txt){
@@ -1723,6 +1967,7 @@ function wordLLM(mode){
 
 genFull.addEventListener("click", function(){ wordLLM("full"); });
 genEx.addEventListener("click", function(){ wordLLM("ex"); });
+if(genByCn) genByCn.addEventListener("click", function(){ wordLLM("cn"); });
 
 /* ---------------- 朗读 TTS（Web Speech API） ---------------- */
 var TTSKEY = "enbook-tts-v1";
