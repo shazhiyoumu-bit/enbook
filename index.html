@@ -80,6 +80,18 @@
   /* ---- word cards ---- */
   .list{display:flex;flex-direction:column;gap:9px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;box-shadow:var(--shadow)}
+
+  /* 单词列表：不堆卡片，用发丝线分层 */
+  #wordList{gap:0}
+  #wordList .card{
+    background:transparent;border:0;border-radius:0;box-shadow:none;
+    padding:14px 1px 15px;border-bottom:1px solid var(--line);
+  }
+  #wordList .card:active{background:#F5F3EC}
+  #wordList .card:last-child{border-bottom:0}
+  /* 行内不再用虚线，只留行与行之间的发丝线 */
+  #wordList .ex{border-top:0;padding-top:0;margin-top:8px}
+  #wordList .fold{border-top:0;padding-top:2px;margin-top:8px}
   .card-top{display:flex;gap:8px;align-items:flex-start}
   .w-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px}
   .w{font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif;font-size:18.5px;font-weight:600;letter-spacing:.01em}
@@ -1133,7 +1145,6 @@ function renderWords(){
           '<span class="w">' + esc(w.word) + '</span>' +
           (recCount(w) > 1 ? '<button class="recbadge" data-act="recs" aria-label="看每一次记录">×' + recCount(w) + '</button>' : '') +
           (w.phonetic ? '<span class="phon">' + esc(w.phonetic) + '</span>' : '') +
-          (w.pos ? '<span class="pos">' + esc(w.pos) + '</span>' : '') +
           '<button class="spk" data-act="speak" data-text="' + esc(w.word) + '" aria-label="读单词">🔈</button>' +
           '<button class="tick ' + (((w.flags||[]).indexOf("done")>-1)?"on":"") + '" data-act="done" aria-label="标记已掌握" title="已掌握">✓</button>' +
           '<button class="star ' + (w.star?"on":"") + '" data-act="star" aria-label="标重点">★</button>' +
