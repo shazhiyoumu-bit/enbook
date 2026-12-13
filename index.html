@@ -258,6 +258,41 @@
   .rec-acts button.del{color:#a5563f}
   .rec-acts button[disabled]{opacity:.4}
 
+  /* 多词性 / 多义 */
+  .sense-row{display:flex;gap:6px;align-items:center;margin-top:7px}
+  .sense-row .s-pos{width:60px;flex:0 0 60px;text-align:center;font-family:Georgia,serif}
+  .sense-row .s-mean{flex:1;min-width:0}
+  .sense-row .s-del{
+    appearance:none;border:1px solid var(--line);background:var(--card);color:#b3a698;
+    width:30px;height:38px;border-radius:9px;font-size:16px;line-height:1;cursor:pointer;flex-shrink:0;
+  }
+  .add-sense{margin-top:9px}
+  .sense{display:flex;gap:6px;align-items:baseline;margin-top:3px}
+  .sense .sm{font-size:14px;color:var(--ink2);line-height:1.62}
+  .sense .pos{flex-shrink:0;align-self:center}
+
+  /* 表单底部固定 */
+  .sheet-foot.sticky{
+    position:sticky;bottom:0;z-index:3;background:var(--paper);
+    margin:15px -16px calc(-18px - env(safe-area-inset-bottom));
+    padding:11px 16px calc(11px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);
+    box-shadow:0 -6px 14px rgba(60,45,30,.05);
+  }
+
+  /* 会话条 */
+  .sess-bar{display:flex;gap:6px;overflow-x:auto;flex-shrink:0;padding:0 0 9px;-webkit-overflow-scrolling:touch}
+  .sess-bar::-webkit-scrollbar{display:none}
+  .sessity{
+    display:flex;align-items:center;gap:5px;flex-shrink:0;cursor:pointer;
+    background:var(--card);border:1px solid var(--line);border-radius:999px;
+    padding:5px 11px;font-size:12.5px;color:var(--muted);max-width:46vw;
+  }
+  .sessity.on{background:#f2eade;border-color:#e4d5c1;color:var(--ink);font-weight:600}
+  .sessity .stitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
+  .sessity .sx{font-size:14px;line-height:1;color:#b3a698;padding:0 1px}
+  .sessity.new{color:var(--accent);font-weight:600;padding:5px 12px}
+
   .spk{
     appearance:none;border:0;background:transparent;color:#c3b4a5;font-size:13px;
     padding:2px 3px;cursor:pointer;line-height:1;border-radius:5px;
@@ -416,6 +451,7 @@
     <!-- ============ CHAT ============ -->
     <section id="tab-chat" hidden>
       <div class="chat-wrap">
+        <div class="sess-bar" id="sessBar"></div>
         <div class="chat" id="chat"></div>
         <div class="chips" id="chips"></div>
         <div class="chat-input">
@@ -450,11 +486,12 @@
     <div class="sheet-head"><h2 id="wordModalTitle">加单词</h2><button class="x" data-close="">×</button></div>
     <form id="wordForm">
       <label class="field"><span class="lbl">单词</span><input name="word" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="kv">
-        <label class="field"><span class="lbl">音标</span><input name="phonetic" placeholder="/əˈbændən/" autocomplete="off"></label>
-        <label class="field"><span class="lbl">词性</span><input name="pos" placeholder="v." autocomplete="off"></label>
+      <label class="field"><span class="lbl">音标</span><input name="phonetic" placeholder="/əˈbændən/" autocomplete="off"></label>
+
+      <div class="field"><span class="lbl">词性与释义（一个词有几组意思就加几组）</span>
+        <div id="senseBox"></div>
+        <button type="button" class="ghost tiny add-sense" id="addSense">＋ 再加一组</button>
       </div>
-      <label class="field"><span class="lbl">释义</span><input name="meaning" required placeholder="放弃；抛弃" autocomplete="off"></label>
       <label class="field"><span class="lbl">熟词生义（常见意思我都懂，但这个意思总忘）</span><input name="rareMean" placeholder="可留空。例：address 除了“地址”，还有 v. 处理、应对" autocomplete="off"></label>
       <label class="field"><span class="lbl">生义例句</span><input name="rareExample" placeholder="可留空。例：We must address the problem." autocomplete="off"></label>
       <label class="field"><span class="lbl">中文提示（你写一句中文，它照着写成英文）</span><input name="exHint" placeholder="可留空。例：我把手机塞进袖子里，结果早读时它响了" autocomplete="off"></label>
@@ -488,7 +525,7 @@
       <label class="field"><span class="lbl">备注（只写给自己看的）</span>
         <textarea name="remark" rows="3" placeholder="比如：老师上课特意强调过；常考搭配 take rise…"></textarea>
       </label>
-      <div class="sheet-foot">
+      <div class="sheet-foot sticky">
         <button type="button" class="ghost" data-close="">取消</button>
         <button type="submit" class="primary">存下</button>
       </div>
@@ -765,6 +802,97 @@ function flagLabel(k){
   return f ? f.label : k;
 }
 
+/* ---- 多词性 / 多义 ---- */
+function sensesOf(o){
+  if(o && Array.isArray(o.senses) && o.senses.length) return o.senses;
+  var out = [];
+  if(o && (o.meaning || o.pos)) out.push({ pos: o.pos || "", meaning: o.meaning || "" });
+  return out.length ? out : [{ pos: "", meaning: "" }];
+}
+
+function sensesText(o, sep){
+  var list = sensesOf(o).filter(function(s){ return s.meaning || s.pos; });
+  if(!list.length) return "";
+  return list.map(function(s){ return (s.pos ? s.pos + " " : "") + s.meaning; }).join(sep || "；");
+}
+
+function senseLines(o){
+  var list = sensesOf(o).filter(function(s){ return s.meaning || s.pos; });
+  if(!list.length) return "";
+  return list.map(function(s){
+    return '<div class="sense">' +
+      (s.pos ? '<span class="pos">' + esc(s.pos) + '</span>' : '') +
+      '<span class="sm">' + esc(s.meaning) + '</span></div>';
+  }).join("");
+}
+
+/* ---- 表单里的词义行 ---- */
+var senseBox = document.getElementById("senseBox");
+
+function addSenseRow(pos, mean){
+  var row = document.createElement("div");
+  row.className = "sense-row";
+
+  var p = document.createElement("input");
+  p.className = "s-pos"; p.placeholder = "v."; p.value = pos || "";
+  p.setAttribute("autocomplete", "off"); p.setAttribute("autocapitalize", "off"); p.setAttribute("spellcheck", "false");
+
+  var m = document.createElement("input");
+  m.className = "s-mean"; m.placeholder = "放弃；抛弃"; m.value = mean || "";
+  m.setAttribute("autocomplete", "off");
+
+  var d = document.createElement("button");
+  d.type = "button"; d.className = "s-del"; d.textContent = "×"; d.setAttribute("aria-label", "删掉这组");
+  d.addEventListener("click", function(){
+    var rows = senseBox.querySelectorAll(".sense-row");
+    if(rows.length <= 1){ p.value = ""; m.value = ""; return; }
+    senseBox.removeChild(row);
+  });
+
+  row.appendChild(p); row.appendChild(m); row.appendChild(d);
+  senseBox.appendChild(row);
+  return row;
+}
+
+function renderSenseRows(list){
+  senseBox.innerHTML = "";
+  var arr = (list && list.length) ? list : [{ pos: "", meaning: "" }];
+  arr.forEach(function(s){ addSenseRow(s.pos, s.meaning); });
+}
+
+function collectSenses(){
+  var out = [];
+  Array.prototype.forEach.call(senseBox.querySelectorAll(".sense-row"), function(r){
+    var p = r.querySelector(".s-pos").value.trim();
+    var m = r.querySelector(".s-mean").value.trim();
+    if(p || m) out.push({ pos: p, meaning: m });
+  });
+  return out;
+}
+
+function formSensesText(){
+  return collectSenses().map(function(s){ return s.meaning; }).filter(Boolean).join("；");
+}
+
+function fillFirstEmptySense(pos, mean){
+  var rows = senseBox.querySelectorAll(".sense-row");
+  for(var i = 0; i < rows.length; i++){
+    var mm = rows[i].querySelector(".s-mean");
+    if(!mm.value.trim()){
+      if(pos) rows[i].querySelector(".s-pos").value = pos;
+      if(mean) mm.value = mean;
+      return;
+    }
+  }
+  addSenseRow(pos || "", mean || "");
+}
+
+document.getElementById("addSense").addEventListener("click", function(){
+  var r = addSenseRow("", "");
+  try { r.querySelector(".s-pos").focus(); } catch(e){}
+});
+renderSenseRows(null);
+
 var activeFilter = "";
 
 var UIKEY = "enbook-ui-v1";
@@ -831,6 +959,7 @@ function recCount(w){ return 1 + ((w.records && w.records.length) || 0); }
 function snapRecord(w){
   var r = {};
   RECFIELDS.forEach(function(k){ r[k] = w[k] || ""; });
+  r.senses = sensesOf(w).map(function(s){ return { pos: s.pos || "", meaning: s.meaning || "" }; });
   r.recAt = todayStr();
   return r;
 }
@@ -866,8 +995,7 @@ function recItemHtml(w, i){
       '<button class="del" data-act="recdel" data-i="' + i + '">删掉</button>';
   return '<div class="rec-item' + (now ? " on" : "") + '">' +
     '<div class="rec-top">' + tags + (date ? '<span>' + esc(date) + '</span>' : '') + '</div>' +
-    '<div class="rec-mean">' + esc(r.meaning || "（没填释义）") +
-      (r.pos ? ' <span class="pos">' + esc(r.pos) + '</span>' : '') + '</div>' +
+    '<div class="rec-mean">' + esc(sensesText(r) || "（没填释义）") + '</div>' +
     rare + ex +
     '<div class="rec-acts">' + acts + '</div>' +
   '</div>';
@@ -895,6 +1023,9 @@ function useRecord(i){
   recs.push(old);
   var merged = Object.assign({}, w);
   RECFIELDS.forEach(function(f){ merged[f] = rec[f] || ""; });
+  merged.senses = (rec.senses && rec.senses.length)
+    ? rec.senses.map(function(s){ return { pos: s.pos || "", meaning: s.meaning || "" }; })
+    : [{ pos: rec.pos || "", meaning: rec.meaning || "" }];
   merged.records = recs;
   state.words[k] = merged;
   save(); renderWords(); renderRecSheet();
@@ -948,9 +1079,9 @@ function renderWords(){
     if(activeFilter === "star" && !w.star) return false;
     if(activeFilter && activeFilter !== "star" && (w.flags||[]).indexOf(activeFilter) === -1) return false;
     if(!q) return true;
-    var hay = [w.word, w.meaning, w.example, w.translation, w.remark, w.rareMean, w.rareExample,
+    var hay = [w.word, sensesText(w), w.example, w.translation, w.remark, w.rareMean, w.rareExample,
       (w.confuse||[]).join(" "),
-      (w.records||[]).map(function(r){ return [r.meaning, r.example, r.translation, r.rareMean].join(" "); }).join(" ")
+      (w.records||[]).map(function(r){ return [sensesText(r), r.example, r.translation, r.rareMean].join(" "); }).join(" ")
     ].join(" ").toLowerCase();
     if(hay.indexOf(q) > -1) return true;
     // 标记中文也能搜：搜“生词”能摸出来
@@ -1010,7 +1141,7 @@ function renderWords(){
           '<button class="tick ' + (((w.flags||[]).indexOf("done")>-1)?"on":"") + '" data-act="done" aria-label="标记已掌握" title="已掌握">✓</button>' +
           '<button class="star ' + (w.star?"on":"") + '" data-act="star" aria-label="标重点">★</button>' +
         '</div>' +
-        '<div class="meaning">' + esc(w.meaning) + '</div>' +
+        senseLines(w) +
         flagHtml +
         rareHtml +
         confuseHtml +
@@ -1118,7 +1249,7 @@ wordList.addEventListener("click", function(e){
   } else if(act === "ask"){
     showTab("chat");
     setTimeout(function(){
-      chatIn.value = "「" + state.words[idx].word + "」这个词我总是记不住（" + (state.words[idx].meaning||"") + "），说点能让我记住的";
+      chatIn.value = "「" + state.words[idx].word + "」这个词我总是记不住（" + sensesText(state.words[idx]) + "），说点能让我记住的";
       chatIn.focus();
       autoGrow();
     }, 120);
@@ -1303,8 +1434,7 @@ function openWordModal(w){
   if(w){
     wordForm.word.value = w.word || "";
     wordForm.phonetic.value = w.phonetic || "";
-    wordForm.pos.value = w.pos || "";
-    wordForm.meaning.value = w.meaning || "";
+
     wordForm.example.value = w.example || "";
     wordForm.translation.value = w.translation || "";
     if(wordForm.exHint) wordForm.exHint.value = w.exHint || "";
@@ -1314,6 +1444,7 @@ function openWordModal(w){
     wordForm.rareMean.value = w.rareMean || "";
     wordForm.rareExample.value = w.rareExample || "";
   }
+  renderSenseRows(w ? sensesOf(w) : null);
   pendingFlags = (w && Array.isArray(w.flags)) ? w.flags.slice() : [];
   renderFlagPick();
 
@@ -1346,11 +1477,20 @@ document.getElementById("addNote").addEventListener("click", function(){ openNot
 
 wordForm.addEventListener("submit", function(e){
   e.preventDefault();
+  var senseList = collectSenses();
+  var gsBox = document.getElementById("genStatus");
+  if(!senseList.length || !senseList[0].meaning){
+    if(gsBox){ gsBox.textContent = "至少写一个意思"; gsBox.className = "gen-status bad"; }
+    toast("至少写一个意思");
+    try { senseBox.querySelector(".s-mean").focus(); } catch(e){}
+    return;
+  }
   var data = {
     word: wordForm.word.value.trim(),
     phonetic: wordForm.phonetic.value.trim(),
-    pos: wordForm.pos.value.trim(),
-    meaning: wordForm.meaning.value.trim(),
+    senses: senseList,
+    pos: senseList[0].pos,
+    meaning: senseList[0].meaning,
     example: wordForm.example.value.trim(),
     translation: wordForm.translation.value.trim(),
     hook: wordForm.hook.value.trim(),
@@ -1581,6 +1721,7 @@ doImportBtn.addEventListener("click", function(){
   var n = parsedBatch.items.length, na = parsedBatch.adds.length;
   parsedBatch.items.forEach(function(it){
     it.id = uid(); it.star = false; it.added = todayStr();
+    it.senses = (it.senses && it.senses.length) ? it.senses : [{ pos: it.pos || "", meaning: it.meaning || "" }];
     state.words.push(it);
   });
   // 重复词：旧的存进 records，新内容提到最上面显示
@@ -1590,8 +1731,11 @@ doImportBtn.addEventListener("click", function(){
     var base = state.words[k];
     var recs = (base.records || []).slice();
     recs.push(snapRecord(base));
-    if(x.rec.meaning) base.meaning = x.rec.meaning;
-    if(x.rec.pos) base.pos = x.rec.pos;
+    if(x.rec.meaning){
+      base.senses = [{ pos: x.rec.pos || "", meaning: x.rec.meaning }];
+      base.meaning = x.rec.meaning;
+      base.pos = x.rec.pos || "";
+    }
     if(x.rec.phonetic) base.phonetic = x.rec.phonetic;
     base.records = recs;
   });
@@ -1695,7 +1839,7 @@ function renderFlash(){
     (w.phonetic ? '<div class="fp">' + esc(w.phonetic) + '</div>' : '');
   if(shownAnswer){
     html += '<div class="fans">' +
-      '<div class="fm">' + esc(w.meaning) + '</div>' +
+      '<div class="fm">' + esc(sensesText(w)) + '</div>' +
       (w.example ? '<div class="fe">' + esc(w.example) + '</div>' : '') +
       (w.translation ? '<div class="ft">' + esc(w.translation) + '</div>' : '') +
       (w.hook ? '<div class="fh">✦ ' + esc(w.hook) + '</div>' : '') +
@@ -1843,8 +1987,7 @@ function genExampleFor(w, host, onDone){
   }
 
   var usr = "单词：" + w.word +
-    (w.pos ? "\n词性：" + w.pos : "") +
-    (w.meaning ? "\n释义：" + w.meaning : "") +
+    (sensesText(w) ? "\n释义：" + sensesText(w) : "") +
     (hint
       ? "\n\n中文原话（必须照着这个写）：" + hint +
         "\n要求：单词必须真的用上、用得对；写成一句地道英文，20 词以内；不要逐字硬译，画面和口气要保住；translation 写回这句中文。"
@@ -1904,8 +2047,8 @@ function wordLLM(mode){
   if(!word){ setGenBusy(false, "先把单词填上", true); return; }
   if(!cfg.key || !cfg.base || !cfg.model){ openSettings(); return; }
 
-  var meaning = wordForm.meaning.value.trim();
-  var pos = wordForm.pos.value.trim();
+  var meaning = formSensesText();
+  var pos = (collectSenses()[0] || {}).pos || "";
   var full = (mode === "full");
 
   // 中文提示：填了就照着它写，不填就自由发挥
@@ -1953,8 +2096,7 @@ function wordLLM(mode){
       if(j.hook) wordForm.hook.value = String(j.hook).trim();
       if(full){
         if(j.phonetic && !wordForm.phonetic.value.trim()) wordForm.phonetic.value = String(j.phonetic).trim();
-        if(j.pos && !wordForm.pos.value.trim()) wordForm.pos.value = String(j.pos).trim();
-        if(j.meaning && !wordForm.meaning.value.trim()) wordForm.meaning.value = String(j.meaning).trim();
+        if(j.meaning) fillFirstEmptySense(j.pos, j.meaning);
       }
       setGenBusy(false, "好了，不满意就再点一次");
     })
@@ -2066,7 +2208,7 @@ genRare.addEventListener("click", function(){
     "\n例句必须让读者从上下文里就能猜出生义，句子短，场景具体。";
 
   var usr = "单词：" + word + "\n生义：" + mean +
-    (wordForm.meaning.value.trim() ? "\n常见意思：" + wordForm.meaning.value.trim() : "") +
+    (formSensesText() ? "\n常见意思：" + formSensesText() : "") +
     "\n\n造一句，把那个生义用进去。";
 
   callLLM([{ role:"system", content:sys }, { role:"user", content:usr }], { temperature:1.0, maxTokens:300 })
@@ -2090,16 +2232,103 @@ genRare.addEventListener("click", function(){
 var chatEl = document.getElementById("chat");
 var chatIn = document.getElementById("chatIn");
 var chatSend = document.getElementById("chatSend");
-var chatHistory = [];
+var chatStore = { cur: "", list: [] };
 
 try {
   var ch = JSON.parse(localStorage.getItem(CHATKEY) || "null");
-  if(Array.isArray(ch)) chatHistory = ch.slice(-40);
+  if(Array.isArray(ch)){
+    chatStore.list = [{ id: "s1", title: "以前的对话", custom: true, msgs: ch.slice(-40), at: todayStr() }];
+    chatStore.cur = "s1";
+  } else if(ch && Array.isArray(ch.list)){
+    chatStore.list = ch.list.filter(function(s){ return s && Array.isArray(s.msgs); });
+    chatStore.cur = ch.cur || "";
+  }
 } catch(e){}
 
-function saveChat(){
-  try { localStorage.setItem(CHATKEY, JSON.stringify(chatHistory.slice(-40))); } catch(e){}
+if(!chatStore.list.length){
+  chatStore.list = [{ id: "s1", title: "对话 1", custom: false, msgs: [], at: todayStr() }];
+  chatStore.cur = "s1";
 }
+if(!chatStore.cur || !chatStore.list.some(function(s){ return s.id === chatStore.cur; })){
+  chatStore.cur = chatStore.list[0].id;
+}
+
+function curSess(){
+  var s = chatStore.list.filter(function(x){ return x.id === chatStore.cur; })[0];
+  return s || chatStore.list[0];
+}
+
+var chatHistory = curSess().msgs;
+
+function saveChat(){
+  try {
+    chatStore.list.forEach(function(s){
+      if(s.msgs.length > 200) s.msgs = s.msgs.slice(-200);
+    });
+    chatHistory = curSess().msgs;
+    localStorage.setItem(CHATKEY, JSON.stringify(chatStore));
+  } catch(e){}
+}
+
+function renderSessions(){
+  var bar = document.getElementById("sessBar");
+  if(!bar) return;
+  bar.innerHTML = chatStore.list.map(function(s){
+    var on = s.id === chatStore.cur;
+    return '<div class="sessity' + (on ? " on" : "") + '" data-sid="' + esc(s.id) + '">' +
+      '<span class="stitle">' + esc(s.title || "新对话") + '</span>' +
+      (on ? '<span class="sx" data-del="' + esc(s.id) + '">×</span>' : '') +
+    '</div>';
+  }).join("") + '<div class="sessity new" data-new="1">＋</div>';
+}
+
+function switchSession(id){
+  if(!id || id === chatStore.cur) return;
+  chatStore.cur = id;
+  chatHistory = curSess().msgs;
+  saveChat(); renderSessions(); renderChat();
+}
+
+function newSession(){
+  var s = { id: uid(), title: "对话 " + (chatStore.list.length + 1), custom: false, msgs: [], at: todayStr() };
+  chatStore.list.unshift(s);
+  chatStore.cur = s.id;
+  chatHistory = s.msgs;
+  saveChat(); renderSessions(); renderChat();
+  try { chatIn.focus(); } catch(e){}
+}
+
+function delSession(id){
+  uiConfirm("删掉这个对话？里面的记录就没了。", "删掉").then(function(ok){
+    if(!ok) return;
+    if(chatStore.list.length <= 1){
+      chatStore.list[0].msgs = [];
+      chatStore.list[0].title = "对话 1";
+      chatStore.list[0].custom = false;
+      chatStore.cur = chatStore.list[0].id;
+      chatHistory = chatStore.list[0].msgs;
+      saveChat(); renderSessions(); renderChat();
+      return;
+    }
+    var i = chatStore.list.findIndex(function(s){ return s.id === id; });
+    if(i < 0) return;
+    chatStore.list.splice(i, 1);
+    if(chatStore.cur === id){
+      chatStore.cur = chatStore.list[0].id;
+      chatHistory = curSess().msgs;
+    }
+    saveChat(); renderSessions(); renderChat();
+  });
+}
+
+document.getElementById("sessBar").addEventListener("click", function(e){
+  var del = e.target.closest("[data-del]");
+  if(del){ e.stopPropagation(); delSession(del.getAttribute("data-del")); return; }
+  if(e.target.closest("[data-new]")){ newSession(); return; }
+  var it = e.target.closest("[data-sid]");
+  if(!it) return;
+  switchSession(it.getAttribute("data-sid"));
+});
 
 function scrollChat(){ chatEl.scrollTop = chatEl.scrollHeight; }
 
@@ -2140,6 +2369,7 @@ function renderChat(){
       : "我还不会说话——得先去 ⚙ 里填一个 API Key。\n填完这一栏就能用了。\n\n没网的时候也不要紧，单词和笔记照样能看能用。");
   }
   chatHistory.forEach(function(m){ bubble(m.role, m.content); });
+  renderSessions();
   scrollChat();
 }
 
@@ -2186,8 +2416,11 @@ function sendChat(){
   }
   chatIn.value = ""; autoGrow();
   chatHistory.push({ role:"user", content:text });
+  var cs0 = curSess();
+  if(!cs0.custom){ cs0.title = text.slice(0, 14); cs0.custom = true; }
   bubble("user", text);
   saveChat();
+  renderSessions();
 
   var bubbleEl = pendingBubble();
   chatSend.disabled = true;
